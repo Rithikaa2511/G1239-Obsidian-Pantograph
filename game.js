@@ -301,6 +301,8 @@
     platforms: [],
     ladders: [],
     edgeParticles: [], // Cyan edge particles for floating obsidian platforms
+    shards: [], // Collectible shards
+    checkpoint: null, // { x, y, active }
 
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
@@ -355,13 +357,18 @@
     const cy = state.slateCenter.y;
     const r = state.slateRadius;
     state.platforms = [
-      { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10 },
-      { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8 },
-      { x: cx + r * 0.08, y: cy - r * 0.15, w: r * 0.55, h: 8 },
+      { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
+      { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8, fragile: true, broken: false, timer: 0 },
+      { x: cx + r * 0.08, y: cy - r * 0.15, w: r * 0.55, h: 8, crystal: true, broken: false, timer: 0 },
     ];
     state.ladders = [
       { x: cx - r * 0.15, y: cy - r * 0.15, w: 18, h: r * 0.87 },
     ];
+    state.shards = [
+      { x: cx - r * 0.35, y: cy + r * 0.15, collected: false },
+      { x: cx + r * 0.35, y: cy - r * 0.25, collected: false },
+    ];
+    state.checkpoint = { x: cx - r * 0.32, y: cy + r * 0.25 - 12, active: false };
     state.player.x = cx;
     state.player.y = cy + r * 0.6;
     state.player.vx = 0;
@@ -1220,6 +1227,7 @@
     // Platform collisions (top-down landing)
     if (!p.climbing && p.vy >= 0) {
       for (const plat of state.platforms) {
+        if (plat.broken) continue;
         if (
           p.x + p.radius * 0.6 >= plat.x &&
           p.x - p.radius * 0.6 <= plat.x + plat.w &&
@@ -1227,10 +1235,57 @@
           p.y + p.radius - p.vy <= plat.y + 8
         ) {
           p.y = plat.y - p.radius;
-          p.vy = 0;
-          p.grounded = true;
+          p.vy = plat.crystal ? -3.2 : 0; // Crystal shelves give a gentle bounce
+          p.grounded = !plat.crystal;
+          if (plat.fragile && plat.timer === 0) {
+            plat.timer = 45; // Crumble after ~0.75s
+          }
         }
       }
+    }
+
+    // Update fragile platforms
+    for (const plat of state.platforms) {
+      if (plat.fragile && plat.timer > 0) {
+        plat.timer--;
+        if (plat.timer === 0) {
+          plat.broken = !plat.broken;
+          if (plat.broken) plat.timer = 120; // Respawn after 2s
+        }
+      }
+    }
+
+    // Shard collection
+    for (const s of state.shards) {
+      if (!s.collected && Math.hypot(p.x - s.x, p.y - s.y) < p.radius + 10) {
+        s.collected = true;
+        state.score += 100;
+        sound.playTone(880, 0.12, 'triangle', 0.08);
+        updateHUD();
+      }
+    }
+
+    // Checkpoint activation
+    if (state.checkpoint && !state.checkpoint.active) {
+      if (Math.hypot(p.x - state.checkpoint.x, p.y - state.checkpoint.y) < 22) {
+        state.checkpoint.active = true;
+        sound.playTone(660, 0.15, 'sine', 0.07);
+      }
+    }
+
+    // Lava hazard & respawning on Level 1
+    const lavaY = state.slateCenter.y + state.slateRadius * 0.78;
+    if (state.currentLevelIdx === 0 && p.y + p.radius >= lavaY) {
+      sound.playTone(160, 0.2, 'sawtooth', 0.08);
+      if (state.checkpoint && state.checkpoint.active) {
+        p.x = state.checkpoint.x;
+        p.y = state.checkpoint.y - 10;
+      } else {
+        p.x = state.slateCenter.x;
+        p.y = state.slateCenter.y + state.slateRadius * 0.55;
+      }
+      p.vx = 0;
+      p.vy = 0;
     }
 
     // Clamp to slate bounds
@@ -1257,12 +1312,21 @@
       }
     }
 
-    // Draw platforms (Floating Obsidian Platforms with Cyan Edges)
+    // Draw platforms (Floating Obsidian, Fragile, and Crystal Shelves)
     for (const plat of state.platforms) {
-      ctx.fillStyle = state.currentLevelIdx === 0 ? '#0b0812' : 'rgba(34, 211, 238, 0.22)';
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+      if (plat.broken) continue;
+      ctx.fillStyle = plat.crystal
+        ? 'rgba(168, 85, 247, 0.35)'
+        : plat.fragile
+          ? 'rgba(255, 90, 31, 0.25)'
+          : (state.currentLevelIdx === 0 ? '#0b0812' : 'rgba(34, 211, 238, 0.22)');
+      ctx.strokeStyle = plat.crystal
+        ? '#a855f7'
+        : plat.fragile
+          ? '#ff5a1f'
+          : 'rgba(34, 211, 238, 0.85)';
       ctx.lineWidth = 2;
-      ctx.shadowColor = 'rgba(34, 211, 238, 0.5)';
+      ctx.shadowColor = ctx.strokeStyle;
       ctx.shadowBlur = 10;
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
@@ -1277,6 +1341,26 @@
           alpha: 0.9,
         });
       }
+    }
+
+    // Draw collectible shards
+    for (const s of state.shards) {
+      if (s.collected) continue;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#34d399';
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Draw checkpoint beacon
+    if (state.checkpoint) {
+      ctx.beginPath();
+      ctx.arc(state.checkpoint.x, state.checkpoint.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = state.checkpoint.active ? '#34d399' : '#94a3b8';
+      ctx.fill();
     }
 
     // Volcanic Quarry (Level 1) dark volcanic scenery & orange lava

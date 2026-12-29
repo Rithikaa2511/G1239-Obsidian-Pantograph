@@ -297,6 +297,7 @@
     },
     platforms: [],
     ladders: [],
+    edgeParticles: [], // Cyan edge particles for floating obsidian platforms
 
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
@@ -1189,13 +1190,54 @@
       }
     }
 
-    // Draw platforms
+    // Draw platforms (Floating Obsidian Platforms with Cyan Edges)
     for (const plat of state.platforms) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = state.currentLevelIdx === 0 ? '#0b0812' : 'rgba(34, 211, 238, 0.22)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.5)';
+      ctx.shadowBlur = 10;
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.shadowBlur = 0;
+
+      // Spawn cyan edge particles on Level 1
+      if (state.currentLevelIdx === 0 && Math.random() < 0.22) {
+        state.edgeParticles.push({
+          x: plat.x + Math.random() * plat.w,
+          y: plat.y,
+          vy: -0.4 - Math.random() * 0.7,
+          alpha: 0.9,
+        });
+      }
+    }
+
+    // Volcanic Quarry (Level 1) dark volcanic scenery & orange lava
+    if (state.currentLevelIdx === 0) {
+      const cx = state.slateCenter.x;
+      const cy = state.slateCenter.y;
+      const r = state.slateRadius;
+      const lavaY = cy + r * 0.78;
+      const lavaGrad = ctx.createLinearGradient(0, lavaY, 0, cy + r);
+      lavaGrad.addColorStop(0, 'rgba(255, 90, 31, 0.75)');
+      lavaGrad.addColorStop(1, 'rgba(180, 30, 10, 0.95)');
+      ctx.fillStyle = lavaGrad;
+      ctx.fillRect(cx - r * 0.85, lavaY, r * 1.7, r * 0.18);
+
+      // Update & draw cyan edge particles
+      for (let i = state.edgeParticles.length - 1; i >= 0; i--) {
+        const pt = state.edgeParticles[i];
+        pt.y += pt.vy;
+        pt.alpha -= 0.02;
+        if (pt.alpha <= 0) {
+          state.edgeParticles.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(34, 211, 238, ${pt.alpha})`;
+        ctx.fill();
+      }
     }
 
     // Draw glowing player character

@@ -284,6 +284,9 @@
     strokes: [], // array of { color, points: [{x, y}] }
     currentStroke: null,
     shadowEcho: [], // trailing {x, y, alpha} points for Shadow Echo effect
+    echoHistory: [], // {x, y, t} for exact 3-second delayed Shadow Echo
+    echoPos: null,
+    stability: 100,
 
     // Glowing Player Character (Physics, Jumping, Climbing, Collisions)
     player: {
@@ -458,6 +461,9 @@
 
     state.driverPos = { x: dx, y: dy };
     updateScribePosition();
+    const now = performance.now();
+    state.echoHistory.push({ x: state.scribePos.x, y: state.scribePos.y, t: now });
+    if (state.echoHistory.length > 400) state.echoHistory.shift();
     state.shadowEcho.push({ x: state.scribePos.x, y: state.scribePos.y, alpha: 0.7 });
     if (state.shadowEcho.length > 24) state.shadowEcho.shift();
     recordScribePoint();
@@ -1119,6 +1125,49 @@
   }
 
   function drawShadowEcho() {
+    const now = performance.now();
+    const delayMs = 3000;
+    const targetTime = now - delayMs;
+
+    // Find exact 3-second delayed position
+    let delayed = null;
+    for (let i = state.echoHistory.length - 1; i >= 0; i--) {
+      if (state.echoHistory[i].t <= targetTime) {
+        delayed = state.echoHistory[i];
+        break;
+      }
+    }
+
+    if (delayed) {
+      state.echoPos = { x: delayed.x, y: delayed.y };
+      // Stability tracking based on distance between scribe and 3s echo
+      const dist = Math.hypot(state.scribePos.x - delayed.x, state.scribePos.y - delayed.y);
+      state.stability = Math.max(0, Math.min(100, Math.round(100 - dist * 0.25)));
+
+      // Puzzle interaction: 3s Shadow Echo can also activate unhit target nodes
+      if (state.mode === 'campaign' && !state.levelCompleted) {
+        const lvl = LEVELS[state.currentLevelIdx];
+        for (const node of state.targetNodes) {
+          if (!node.hit && Math.hypot(delayed.x - node.x, delayed.y - node.y) <= lvl.tolerance) {
+            node.hit = true;
+            state.hitCount++;
+            state.score += 15;
+            if (state.hitCount >= state.targetNodes.length) completeLevel();
+          }
+        }
+      }
+
+      // Draw 3-second delayed Shadow Echo orb
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(delayed.x, delayed.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#a855f7';
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 16;
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (state.shadowEcho.length === 0) return;
     ctx.save();
     for (let i = state.shadowEcho.length - 1; i >= 0; i--) {

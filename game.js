@@ -1391,6 +1391,51 @@
       }
     }
 
+    // Crystal Caverns (Level 2) glowing crystals, reflective surface & cyan/purple lighting
+    if (state.currentLevelIdx === 1) {
+      const cx = state.slateCenter.x;
+      const cy = state.slateCenter.y;
+      const r = state.slateRadius;
+
+      // Ambient cyan & purple lighting
+      const cGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, r);
+      cGrad.addColorStop(0, 'rgba(34, 211, 238, 0.14)');
+      cGrad.addColorStop(0.6, 'rgba(168, 85, 247, 0.12)');
+      cGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Reflective crystal floor
+      const floorY = cy + r * 0.78;
+      const refGrad = ctx.createLinearGradient(0, floorY, 0, cy + r);
+      refGrad.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+      refGrad.addColorStop(1, 'rgba(168, 85, 247, 0.2)');
+      ctx.fillStyle = refGrad;
+      ctx.fillRect(cx - r * 0.85, floorY, r * 1.7, r * 0.16);
+
+      // Glowing crystal spires
+      const spires = [
+        { x: cx - r * 0.55, h: 36, color: '#22d3ee' },
+        { x: cx - r * 0.25, h: 24, color: '#a855f7' },
+        { x: cx + r * 0.45, h: 40, color: '#a855f7' },
+        { x: cx + r * 0.65, h: 26, color: '#22d3ee' },
+      ];
+      for (const sp of spires) {
+        ctx.beginPath();
+        ctx.moveTo(sp.x - 10, floorY);
+        ctx.lineTo(sp.x, floorY - sp.h);
+        ctx.lineTo(sp.x + 10, floorY);
+        ctx.closePath();
+        ctx.fillStyle = sp.color;
+        ctx.shadowColor = sp.color;
+        ctx.shadowBlur = 14;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
     // Draw glowing player character
     const p = state.player;
     ctx.beginPath();

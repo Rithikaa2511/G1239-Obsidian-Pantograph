@@ -303,6 +303,8 @@
     edgeParticles: [], // Cyan edge particles for floating obsidian platforms
     shards: [], // Collectible shards
     checkpoint: null, // { x, y, active }
+    hazards: [], // Dangerous moving obstacles
+    exitPortal: null, // { x, y, active }
 
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
@@ -382,7 +384,14 @@
         { x: cx + r * 0.38, y: cy - r * 0.08, collected: false },
         { x: cx, y: cy - r * 0.45, collected: false },
       ];
+      state.hazards = [
+        { x: cx, y: cy + r * 0.18, baseX: cx, range: r * 0.45, speed: 0.03, phase: 0, radius: 9 },
+        { x: cx, y: cy - r * 0.15, baseX: cx, range: r * 0.4, speed: 0.04, phase: Math.PI, radius: 9 },
+      ];
+      state.exitPortal = { x: cx, y: cy - r * 0.48, active: false };
     } else {
+      state.hazards = [];
+      state.exitPortal = null;
       state.platforms = [
         { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
         { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8, fragile: true, broken: false, timer: 0 },
@@ -1312,16 +1321,24 @@
     // Lava hazard & respawning on Level 1
     const lavaY = state.slateCenter.y + state.slateRadius * 0.78;
     if (state.currentLevelIdx === 0 && p.y + p.radius >= lavaY) {
-      sound.playTone(160, 0.2, 'sawtooth', 0.08);
-      if (state.checkpoint && state.checkpoint.active) {
-        p.x = state.checkpoint.x;
-        p.y = state.checkpoint.y - 10;
-      } else {
-        p.x = state.slateCenter.x;
-        p.y = state.slateCenter.y + state.slateRadius * 0.55;
+      respawnPlayer();
+    }
+
+    // Dangerous moving obstacles (Level 3)
+    const now = performance.now() * 0.001;
+    for (const h of state.hazards) {
+      h.x = h.baseX + Math.sin(now * 2.2 + h.phase) * h.range;
+      if (Math.hypot(p.x - h.x, p.y - h.y) < p.radius + h.radius) {
+        respawnPlayer();
       }
-      p.vx = 0;
-      p.vy = 0;
+    }
+
+    // Functional Exit Portal
+    if (state.exitPortal) {
+      state.exitPortal.active = state.hitCount >= state.targetNodes.length * 0.5;
+      if (state.exitPortal.active && !state.levelCompleted && Math.hypot(p.x - state.exitPortal.x, p.y - state.exitPortal.y) < 22) {
+        completeLevel();
+      }
     }
 
     // Clamp to slate bounds
@@ -1331,6 +1348,20 @@
     if (p.x < minX) { p.x = minX; p.vx = 0; }
     if (p.x > maxX) { p.x = maxX; p.vx = 0; }
     if (p.y > maxY) { p.y = maxY; p.vy = 0; p.grounded = true; }
+  }
+
+  function respawnPlayer() {
+    const p = state.player;
+    sound.playTone(160, 0.2, 'sawtooth', 0.08);
+    if (state.checkpoint && state.checkpoint.active) {
+      p.x = state.checkpoint.x;
+      p.y = state.checkpoint.y - 10;
+    } else {
+      p.x = state.slateCenter.x;
+      p.y = state.slateCenter.y + state.slateRadius * 0.55;
+    }
+    p.vx = 0;
+    p.vy = 0;
   }
 
   function drawPlayerAndWorld() {
@@ -1397,6 +1428,30 @@
       ctx.arc(state.checkpoint.x, state.checkpoint.y, 7, 0, Math.PI * 2);
       ctx.fillStyle = state.checkpoint.active ? '#34d399' : '#94a3b8';
       ctx.fill();
+    }
+
+    // Draw dangerous moving obstacles
+    for (const h of state.hazards) {
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#fb7185';
+      ctx.shadowColor = '#ff5a1f';
+      ctx.shadowBlur = 14;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Draw functional Exit Portal
+    if (state.exitPortal) {
+      const ep = state.exitPortal;
+      ctx.beginPath();
+      ctx.arc(ep.x, ep.y, 14, 0, Math.PI * 2);
+      ctx.strokeStyle = ep.active ? '#22d3ee' : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = ep.active ? '#22d3ee' : 'transparent';
+      ctx.shadowBlur = ep.active ? 16 : 0;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
     }
 
     // Volcanic Quarry (Level 1) dark volcanic scenery & orange lava

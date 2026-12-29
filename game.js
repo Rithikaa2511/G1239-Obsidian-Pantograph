@@ -13,8 +13,16 @@
   const hudLevel = document.getElementById('hud-level');
   const hudAccuracy = document.getElementById('hud-accuracy');
   const hudProgress = document.getElementById('hud-progress');
+  const hudTimer = document.getElementById('hud-timer');
   const hudScore = document.getElementById('hud-score');
   const hudCombo = document.getElementById('hud-combo');
+
+  const miniBlueprint = document.getElementById('mini-blueprint');
+  const miniCtx = miniBlueprint.getContext('2d');
+  const infoLevelName = document.getElementById('info-level-name');
+  const infoBestScore = document.getElementById('info-best-score');
+  const infoTolerance = document.getElementById('info-tolerance');
+  const btnKeyShift = document.getElementById('btn-key-shift');
 
   const bannerTitle = document.getElementById('banner-title');
   const bannerHint = document.getElementById('banner-hint');
@@ -303,6 +311,7 @@
     // Drawing strokes
     strokes: [], // array of { color, points: [{x, y}] }
     currentStroke: null,
+    shadowEcho: [], // trailing {x, y, alpha} points for Shadow Echo effect
 
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
@@ -376,7 +385,13 @@
 
     bannerTitle.textContent = lvl.name;
     bannerHint.textContent = lvl.hint;
+    infoLevelName.textContent = lvl.name;
+    const bestStars = saveData.stars[lvl.id] || 0;
+    const bestScore = saveData.bestScores[lvl.id] || 0;
+    infoBestScore.textContent = `Best: ${bestScore} ${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}`;
+    infoTolerance.textContent = `Tolerance: ${lvl.tolerance}px`;
     buildLevelTargets();
+    drawMiniBlueprint();
     updateScribePosition();
     updateHUD();
     modalResult.classList.add('hidden');
@@ -436,6 +451,8 @@
 
     state.driverPos = { x: dx, y: dy };
     updateScribePosition();
+    state.shadowEcho.push({ x: state.scribePos.x, y: state.scribePos.y, alpha: 0.7 });
+    if (state.shadowEcho.length > 24) state.shadowEcho.shift();
     recordScribePoint();
   }
 
@@ -777,6 +794,31 @@
   });
   btnCloseAchievements.addEventListener('click', () => modalAchievements.classList.add('hidden'));
 
+  // On-screen Button Key Controls
+  document.querySelectorAll('.dpad-btn').forEach((btn) => {
+    const key = btn.dataset.key;
+    const press = (e) => {
+      e.preventDefault();
+      state.keys.add(key);
+      if (!state.currentStroke) startStroke();
+    };
+    const release = () => {
+      state.keys.delete(key);
+      if (state.keys.size === 0 && !state.isDragging) endStroke();
+    };
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('mouseup', release);
+    btn.addEventListener('mouseleave', release);
+    btn.addEventListener('touchend', release);
+  });
+
+  btnKeyShift.addEventListener('click', () => {
+    state.precisionMode = !state.precisionMode;
+    togglePrecision.checked = state.precisionMode;
+    precisionBadge.classList.toggle('hidden', !state.precisionMode);
+  });
+
   dashExit.addEventListener('click', () => {
     window.close();
     // Fallback if browser blocks window.close()
@@ -1004,8 +1046,56 @@
     ctx.restore();
   }
 
+  function drawMiniBlueprint() {
+    const w = miniBlueprint.width;
+    const h = miniBlueprint.height;
+    miniCtx.clearRect(0, 0, w, h);
+    if (state.mode !== 'campaign') return;
+    const lvl = LEVELS[state.currentLevelIdx];
+    miniCtx.save();
+    miniCtx.beginPath();
+    lvl.points.forEach((p, i) => {
+      const x = w / 2 + p.x * (w * 0.38);
+      const y = h / 2 + p.y * (h * 0.38);
+      if (i === 0) miniCtx.moveTo(x, y);
+      else miniCtx.lineTo(x, y);
+    });
+    miniCtx.closePath();
+    miniCtx.strokeStyle = '#22d3ee';
+    miniCtx.lineWidth = 1.5;
+    miniCtx.shadowColor = '#22d3ee';
+    miniCtx.shadowBlur = 6;
+    miniCtx.stroke();
+    miniCtx.restore();
+  }
+
+  function drawShadowEcho() {
+    if (state.shadowEcho.length === 0) return;
+    ctx.save();
+    for (let i = state.shadowEcho.length - 1; i >= 0; i--) {
+      const e = state.shadowEcho[i];
+      e.alpha -= 0.025;
+      if (e.alpha <= 0) {
+        state.shadowEcho.splice(i, 1);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(168, 85, 247, ${e.alpha})`;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // --- Main Loop ---
   function tick() {
+    if (state.mode === 'campaign' && !state.levelCompleted && state.startTime > 0) {
+      const secs = (performance.now() - state.startTime) / 1000;
+      const mins = Math.floor(secs / 60);
+      const rem = (secs % 60).toFixed(1).padStart(4, '0');
+      hudTimer.textContent = `${String(mins).padStart(2, '0')}:${rem}`;
+    }
+
     // Handle keyboard steering
     if (state.keys.size > 0) {
       const speed = state.precisionMode ? 1.4 : 3.4;
@@ -1030,6 +1120,7 @@
     drawPlates();
     drawBlueprint();
     drawStrokes();
+    drawShadowEcho();
     drawPantographLinkage();
 
     requestAnimationFrame(tick);

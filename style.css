@@ -612,6 +612,54 @@ kbd {
   color: var(--text-muted);
 }
 
+.mini-blueprint-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#mini-blueprint {
+  width: 84px;
+  height: 84px;
+  background: rgba(7, 4, 10, 0.85);
+  border: 1px solid var(--border-glow);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.level-info-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.info-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-lava);
+}
+
+.info-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.dpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-width: 150px;
+  margin: 0 auto 6px;
+}
+
+.dpad-btn {
+  padding: 8px 0;
+  font-size: 13px;
+  text-align: center;
+}
+
 @media (max-width: 900px) {
   .workspace {
     flex-direction: column;

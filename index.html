@@ -71,6 +71,10 @@
           <span id="hud-progress" class="stat-value">0%</span>
         </div>
         <div class="stat-pill">
+          <span class="stat-label">TIMER</span>
+          <span id="hud-timer" class="stat-value">00:00.0</span>
+        </div>
+        <div class="stat-pill">
           <span class="stat-label">SCORE</span>
           <span id="hud-score" class="stat-value">0</span>
         </div>
@@ -119,6 +123,18 @@
 
       <!-- Right Control Panel -->
       <aside class="control-panel">
+        <section class="panel-section">
+          <h2>Mini Blueprint &amp; Level Info</h2>
+          <div class="mini-blueprint-row">
+            <canvas id="mini-blueprint" width="96" height="96"></canvas>
+            <div class="level-info-meta">
+              <div id="info-level-name" class="info-title">I. Obsidian Triangle</div>
+              <div id="info-best-score" class="info-sub">Best: 0 ★☆☆☆</div>
+              <div id="info-tolerance" class="info-sub">Tolerance: 26px</div>
+            </div>
+          </div>
+        </section>
+
         <section class="panel-section">
           <h2>Pantograph Controls</h2>
           <div class="control-group">
@@ -176,6 +192,21 @@
             <button id="btn-clear" class="btn btn-secondary">Clear Slate</button>
             <button id="btn-restart" class="btn btn-primary full-width">Restart Level</button>
           </div>
+        </section>
+
+        <section class="panel-section">
+          <h2>Button Key Control</h2>
+          <div class="dpad-grid">
+            <div></div>
+            <button class="btn dpad-btn" data-key="w" title="Up (W)">▲</button>
+            <div></div>
+            <button class="btn dpad-btn" data-key="a" title="Left (A)">◀</button>
+            <button class="btn dpad-btn" data-key="s" title="Down (S)">▼</button>
+            <button class="btn dpad-btn" data-key="d" title="Right (D)">▶</button>
+          </div>
+          <button id="btn-key-shift" class="btn btn-secondary full-width">
+            HOLD SHIFT: PRECISION
+          </button>
         </section>
 
         <section class="panel-section tips-section">

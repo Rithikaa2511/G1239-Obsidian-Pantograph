@@ -1,0 +1,907 @@
+/**
+ * Obsidian Pantograph — Game Engine & Kinematic Simulator
+ */
+
+(() => {
+  'use strict';
+
+  // --- DOM Elements ---
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const hudMode = document.getElementById('hud-mode');
+  const hudLevel = document.getElementById('hud-level');
+  const hudAccuracy = document.getElementById('hud-accuracy');
+  const hudProgress = document.getElementById('hud-progress');
+  const hudScore = document.getElementById('hud-score');
+  const hudCombo = document.getElementById('hud-combo');
+
+  const bannerTitle = document.getElementById('banner-title');
+  const bannerHint = document.getElementById('banner-hint');
+  const precisionBadge = document.getElementById('precision-badge');
+
+  const selectScale = document.getElementById('select-scale');
+  const selectSymmetry = document.getElementById('select-symmetry');
+  const toggleMirror = document.getElementById('toggle-mirror');
+  const togglePrecision = document.getElementById('toggle-precision');
+  const selectInkColor = document.getElementById('select-ink-color');
+  const freehandTools = document.getElementById('freehand-tools');
+
+  const btnModeToggle = document.getElementById('btn-mode-toggle');
+  const btnLevels = document.getElementById('btn-levels');
+  const btnSound = document.getElementById('btn-sound');
+  const btnHelp = document.getElementById('btn-help');
+  const btnUndo = document.getElementById('btn-undo');
+  const btnClear = document.getElementById('btn-clear');
+  const btnRestart = document.getElementById('btn-restart');
+  const btnExport = document.getElementById('btn-export');
+
+  const modalResult = document.getElementById('modal-result');
+  const resultStars = document.getElementById('result-stars');
+  const resultTitle = document.getElementById('result-title');
+  const resultSubtitle = document.getElementById('result-subtitle');
+  const resultAccuracy = document.getElementById('result-accuracy');
+  const resultScore = document.getElementById('result-score');
+  const resultTime = document.getElementById('result-time');
+  const btnRetryLevel = document.getElementById('btn-retry-level');
+  const btnNextLevel = document.getElementById('btn-next-level');
+
+  const modalLevels = document.getElementById('modal-levels');
+  const levelGrid = document.getElementById('level-grid');
+  const btnCloseLevels = document.getElementById('btn-close-levels');
+
+  const modalHelp = document.getElementById('modal-help');
+  const btnCloseHelp = document.getElementById('btn-close-help');
+  const btnStartPlaying = document.getElementById('btn-start-playing');
+
+  // --- Audio Synthesizer (Web Audio API) ---
+  class SoundEngine {
+    constructor() {
+      this.enabled = true;
+      this.ctx = null;
+      this.lastTick = 0;
+    }
+
+    init() {
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    }
+
+    playTone(freq, duration = 0.08, type = 'sine', gainVal = 0.06) {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    playNodeHit(combo = 1) {
+      const now = performance.now();
+      if (now - this.lastTick < 45) return;
+      this.lastTick = now;
+      const baseFreq = 320 + Math.min(combo, 8) * 55;
+      this.playTone(baseFreq, 0.09, 'triangle', 0.07);
+    }
+
+    playComplete() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => this.playTone(f, 0.25, 'sine', 0.08), i * 90);
+      });
+    }
+  }
+
+  const sound = new SoundEngine();
+
+  // --- Level Blueprints (normalized around [-1, 1] in slate space) ---
+  function generatePolygon(sides, radius = 0.65, rotation = -Math.PI / 2, samplesPerEdge = 16) {
+    const pts = [];
+    for (let i = 0; i < sides; i++) {
+      const a1 = rotation + (i / sides) * Math.PI * 2;
+      const a2 = rotation + ((i + 1) / sides) * Math.PI * 2;
+      const x1 = Math.cos(a1) * radius;
+      const y1 = Math.sin(a1) * radius;
+      const x2 = Math.cos(a2) * radius;
+      const y2 = Math.sin(a2) * radius;
+      for (let s = 0; s < samplesPerEdge; s++) {
+        const t = s / samplesPerEdge;
+        pts.push({ x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t });
+      }
+    }
+    return pts;
+  }
+
+  function generateStar(points = 5, outerR = 0.72, innerR = 0.32, samplesPerEdge = 10) {
+    const vertices = [];
+    for (let i = 0; i < points * 2; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = -Math.PI / 2 + (i / (points * 2)) * Math.PI * 2;
+      vertices.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    const pts = [];
+    for (let i = 0; i < vertices.length; i++) {
+      const v1 = vertices[i];
+      const v2 = vertices[(i + 1) % vertices.length];
+      for (let s = 0; s < samplesPerEdge; s++) {
+        const t = s / samplesPerEdge;
+        pts.push({ x: v1.x + (v2.x - v1.x) * t, y: v1.y + (v2.y - v1.y) * t });
+      }
+    }
+    return pts;
+  }
+
+  function generateLissajous(a = 2, b = 3, delta = Math.PI / 2, count = 90) {
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+      const t = (i / count) * Math.PI * 2;
+      pts.push({
+        x: Math.sin(a * t + delta) * 0.68,
+        y: Math.sin(b * t) * 0.68,
+      });
+    }
+    return pts;
+  }
+
+  function generateRose(k = 3, count = 100) {
+    const pts = [];
+    const maxT = k % 2 === 0 ? Math.PI * 2 : Math.PI;
+    for (let i = 0; i < count; i++) {
+      const t = (i / count) * maxT;
+      const r = Math.cos(k * t) * 0.72;
+      pts.push({
+        x: Math.cos(t) * r,
+        y: Math.sin(t) * r,
+      });
+    }
+    return pts;
+  }
+
+  const LEVELS = [
+    {
+      id: 1,
+      name: 'I. Obsidian Triangle',
+      hint: 'Drag the gold Driver Stylus to trace the cyan triangle.',
+      points: generatePolygon(3, 0.65, -Math.PI / 2, 16),
+      tolerance: 26,
+    },
+    {
+      id: 2,
+      name: 'II. Sacred Diamond',
+      hint: 'Steady corners yield higher combo multipliers.',
+      points: generatePolygon(4, 0.68, 0, 16),
+      tolerance: 24,
+    },
+    {
+      id: 3,
+      name: 'III. Hexagon Lattice',
+      hint: 'Hold Shift for Precision Mode on tight angles.',
+      points: generatePolygon(6, 0.66, 0, 12),
+      tolerance: 23,
+    },
+    {
+      id: 4,
+      name: 'IV. Pentagram Seal',
+      hint: 'Follow the 5-pointed star around its perimeter.',
+      points: generateStar(5, 0.72, 0.31, 9),
+      tolerance: 22,
+    },
+    {
+      id: 5,
+      name: 'V. Infinity Loop',
+      hint: 'A smooth figure-eight Lissajous harmonic.',
+      points: generateLissajous(1, 2, Math.PI / 2, 84),
+      tolerance: 22,
+    },
+    {
+      id: 6,
+      name: 'VI. Trefoil Rose',
+      hint: 'Three-petaled sacred rose curve.',
+      points: generateRose(3, 96),
+      tolerance: 21,
+    },
+    {
+      id: 7,
+      name: 'VII. Octagram Gear',
+      hint: 'Eight-pointed clockwork star.',
+      points: generateStar(8, 0.72, 0.44, 7),
+      tolerance: 20,
+    },
+    {
+      id: 8,
+      name: 'VIII. Grand Mandala',
+      hint: 'Master the 2:3 harmonic weave.',
+      points: generateLissajous(2, 3, Math.PI / 4, 110),
+      tolerance: 19,
+    },
+  ];
+
+  // --- Game State ---
+  const STORAGE_KEY = 'obsidian_pantograph_save_v1';
+  let saveData = {
+    unlockedLevel: 1,
+    stars: {}, // { levelId: 1..3 }
+    bestScores: {},
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) saveData = { ...saveData, ...JSON.parse(raw) };
+  } catch (_) {
+    // Ignore storage errors
+  }
+
+  function persistSave() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+    } catch (_) {}
+  }
+
+  const state = {
+    mode: 'campaign', // 'campaign' | 'freehand'
+    currentLevelIdx: 0,
+    scale: 1.5,
+    symmetry: 1,
+    mirrorX: false,
+    precisionMode: false,
+    inkColor: '#38bdf8',
+
+    // Layout geometry (computed on resize)
+    width: 0,
+    height: 0,
+    driverCenter: { x: 0, y: 0 },
+    slateCenter: { x: 0, y: 0 },
+    padRadius: 120,
+    slateRadius: 180,
+    pivotAnchor: { x: 0, y: 0 },
+
+    // Stylus & Scribe positions
+    driverPos: { x: 0, y: 0 }, // relative to driverCenter
+    scribePos: { x: 0, y: 0 }, // absolute canvas coords
+    isDragging: false,
+    keys: new Set(),
+
+    // Drawing strokes
+    strokes: [], // array of { color, points: [{x, y}] }
+    currentStroke: null,
+
+    // Level progress
+    targetNodes: [], // [{ x, y, hit: false }]
+    hitCount: 0,
+    totalSamples: 0,
+    onPathSamples: 0,
+    score: 0,
+    combo: 1,
+    startTime: 0,
+    levelCompleted: false,
+  };
+
+  // --- Initialization & Resize ---
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    state.width = rect.width;
+    state.height = rect.height;
+
+    const minDim = Math.min(rect.width * 0.45, rect.height * 0.78);
+    state.padRadius = Math.max(80, minDim * 0.36);
+    state.slateRadius = Math.max(120, minDim * 0.56);
+
+    state.driverCenter = {
+      x: rect.width * 0.27,
+      y: rect.height * 0.54,
+    };
+    state.slateCenter = {
+      x: rect.width * 0.71,
+      y: rect.height * 0.54,
+    };
+    state.pivotAnchor = {
+      x: rect.width * 0.48,
+      y: rect.height * 0.22,
+    };
+
+    if (state.mode === 'campaign') {
+      buildLevelTargets();
+    }
+    updateScribePosition();
+  }
+
+  window.addEventListener('resize', resize);
+
+  function buildLevelTargets() {
+    const lvl = LEVELS[state.currentLevelIdx];
+    state.targetNodes = lvl.points.map((p) => ({
+      x: state.slateCenter.x + p.x * state.slateRadius,
+      y: state.slateCenter.y + p.y * state.slateRadius,
+      hit: false,
+    }));
+  }
+
+  function loadLevel(idx) {
+    state.currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    const lvl = LEVELS[state.currentLevelIdx];
+    state.strokes = [];
+    state.currentStroke = null;
+    state.hitCount = 0;
+    state.totalSamples = 0;
+    state.onPathSamples = 0;
+    state.score = 0;
+    state.combo = 1;
+    state.startTime = performance.now();
+    state.levelCompleted = false;
+    state.driverPos = { x: 0, y: 0 };
+
+    bannerTitle.textContent = lvl.name;
+    bannerHint.textContent = lvl.hint;
+    buildLevelTargets();
+    updateScribePosition();
+    updateHUD();
+    modalResult.classList.add('hidden');
+  }
+
+  function updateScribePosition() {
+    const dx = state.driverPos.x * (state.mirrorX ? -1 : 1) * state.scale;
+    const dy = state.driverPos.y * state.scale;
+    state.scribePos = {
+      x: state.slateCenter.x + dx,
+      y: state.slateCenter.y + dy,
+    };
+  }
+
+  // --- Inverse Kinematics for 2-Link Arm ---
+  function solveTwoLinkIK(origin, target, len1, len2, flip = 1) {
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.max(Math.abs(len1 - len2) + 1, Math.min(len1 + len2 - 1, dist));
+    const angleToTarget = Math.atan2(dy, dx);
+    const cosA = (len1 * len1 + clamped * clamped - len2 * len2) / (2 * len1 * clamped);
+    const angleA = Math.acos(Math.max(-1, Math.min(1, cosA)));
+    const jointAngle = angleToTarget + flip * angleA;
+    return {
+      x: origin.x + Math.cos(jointAngle) * len1,
+      y: origin.y + Math.sin(jointAngle) * len1,
+    };
+  }
+
+  // --- Input Handling ---
+  function getCanvasPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  }
+
+  function moveDriverTo(canvasPt) {
+    let dx = canvasPt.x - state.driverCenter.x;
+    let dy = canvasPt.y - state.driverCenter.y;
+
+    if (state.precisionMode) {
+      dx = state.driverPos.x + (dx - state.driverPos.x) * 0.35;
+      dy = state.driverPos.y + (dy - state.driverPos.y) * 0.35;
+    }
+
+    const maxR = state.padRadius * 1.15;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+
+    state.driverPos = { x: dx, y: dy };
+    updateScribePosition();
+    recordScribePoint();
+  }
+
+  function startStroke() {
+    if (state.levelCompleted && state.mode === 'campaign') return;
+    state.isDragging = true;
+    state.currentStroke = {
+      color: state.mode === 'freehand' ? state.inkColor : '#38bdf8',
+      points: [{ ...state.scribePos }],
+    };
+    state.strokes.push(state.currentStroke);
+  }
+
+  function endStroke() {
+    state.isDragging = false;
+    state.currentStroke = null;
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    const pt = getCanvasPos(e);
+    startStroke();
+    moveDriverTo(pt);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!state.isDragging) return;
+    moveDriverTo(getCanvasPos(e));
+  });
+
+  window.addEventListener('mouseup', endStroke);
+
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    startStroke();
+    moveDriverTo(getCanvasPos(e));
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!state.isDragging) return;
+    moveDriverTo(getCanvasPos(e));
+  }, { passive: false });
+
+  window.addEventListener('touchend', endStroke);
+
+  // Keyboard controls
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') {
+      state.precisionMode = true;
+      togglePrecision.checked = true;
+      precisionBadge.classList.remove('hidden');
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
+      state.keys.add(e.key.toLowerCase());
+      if (!state.currentStroke) startStroke();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') {
+      state.precisionMode = false;
+      togglePrecision.checked = false;
+      precisionBadge.classList.add('hidden');
+    }
+    state.keys.delete(e.key.toLowerCase());
+    if (state.keys.size === 0 && !state.isDragging) {
+      endStroke();
+    }
+  });
+
+  // --- Gameplay & Scoring ---
+  function recordScribePoint() {
+    if (!state.currentStroke) return;
+    const pts = state.currentStroke.points;
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(state.scribePos.x - last.x, state.scribePos.y - last.y) >= 2.5) {
+      pts.push({ ...state.scribePos });
+    }
+
+    if (state.mode !== 'campaign' || state.levelCompleted) return;
+
+    const lvl = LEVELS[state.currentLevelIdx];
+    let minDist = Infinity;
+    let hitNew = false;
+
+    for (const node of state.targetNodes) {
+      const d = Math.hypot(state.scribePos.x - node.x, state.scribePos.y - node.y);
+      if (d < minDist) minDist = d;
+      if (!node.hit && d <= lvl.tolerance) {
+        node.hit = true;
+        state.hitCount++;
+        hitNew = true;
+      }
+    }
+
+    state.totalSamples++;
+    if (minDist <= lvl.tolerance * 1.25) {
+      state.onPathSamples++;
+      if (hitNew) {
+        state.combo = Math.min(5, state.combo + 0.2);
+        state.score += Math.round(25 * state.combo);
+        sound.playNodeHit(state.combo);
+      }
+    } else {
+      state.combo = Math.max(1, state.combo - 0.1);
+    }
+
+    updateHUD();
+
+    if (state.hitCount >= state.targetNodes.length && state.targetNodes.length > 0) {
+      completeLevel();
+    }
+  }
+
+  function completeLevel() {
+    state.levelCompleted = true;
+    endStroke();
+    sound.playComplete();
+
+    const elapsed = ((performance.now() - state.startTime) / 1000).toFixed(1);
+    const acc = state.totalSamples > 0
+      ? Math.round((state.onPathSamples / state.totalSamples) * 100)
+      : 100;
+
+    let stars = 1;
+    if (acc >= 85) stars = 2;
+    if (acc >= 94) stars = 3;
+
+    const lvl = LEVELS[state.currentLevelIdx];
+    saveData.stars[lvl.id] = Math.max(saveData.stars[lvl.id] || 0, stars);
+    saveData.bestScores[lvl.id] = Math.max(saveData.bestScores[lvl.id] || 0, state.score);
+    if (lvl.id >= saveData.unlockedLevel && lvl.id < LEVELS.length) {
+      saveData.unlockedLevel = lvl.id + 1;
+    }
+    persistSave();
+
+    resultStars.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    resultTitle.textContent = `${lvl.name} Complete!`;
+    resultSubtitle.textContent = stars === 3
+      ? 'Masterwork precision! The obsidian slate resonates.'
+      : 'Blueprint traced. Replay for a 3-star masterwork.';
+    resultAccuracy.textContent = `${acc}%`;
+    resultScore.textContent = state.score.toLocaleString();
+    resultTime.textContent = `${elapsed}s`;
+
+    btnNextLevel.style.display = state.currentLevelIdx < LEVELS.length - 1 ? 'inline-block' : 'none';
+    modalResult.classList.remove('hidden');
+  }
+
+  function updateHUD() {
+    hudMode.textContent = state.mode === 'campaign' ? 'CAMPAIGN' : 'STUDIO';
+    hudLevel.textContent = state.mode === 'campaign'
+      ? `${state.currentLevelIdx + 1} / ${LEVELS.length}`
+      : 'FREE';
+
+    const acc = state.totalSamples > 0
+      ? Math.round((state.onPathSamples / state.totalSamples) * 100)
+      : 100;
+    const prog = state.targetNodes.length > 0
+      ? Math.round((state.hitCount / state.targetNodes.length) * 100)
+      : 0;
+
+    hudAccuracy.textContent = `${acc}%`;
+    hudProgress.textContent = state.mode === 'campaign' ? `${prog}%` : '—';
+    hudScore.textContent = state.score.toLocaleString();
+    hudCombo.textContent = `${state.combo.toFixed(1)}x`;
+  }
+
+  // --- UI Event Listeners ---
+  selectScale.addEventListener('change', (e) => {
+    state.scale = parseFloat(e.target.value);
+    updateScribePosition();
+  });
+
+  selectSymmetry.addEventListener('change', (e) => {
+    state.symmetry = parseInt(e.target.value, 10);
+  });
+
+  toggleMirror.addEventListener('change', (e) => {
+    state.mirrorX = e.target.checked;
+    updateScribePosition();
+  });
+
+  togglePrecision.addEventListener('change', (e) => {
+    state.precisionMode = e.target.checked;
+    precisionBadge.classList.toggle('hidden', !state.precisionMode);
+  });
+
+  selectInkColor.addEventListener('change', (e) => {
+    state.inkColor = e.target.value;
+  });
+
+  btnModeToggle.addEventListener('click', () => {
+    state.mode = state.mode === 'campaign' ? 'freehand' : 'campaign';
+    btnModeToggle.textContent = state.mode === 'campaign' ? 'Freehand Studio' : 'Campaign Mode';
+    freehandTools.style.display = state.mode === 'freehand' ? 'flex' : 'none';
+    state.strokes = [];
+    state.currentStroke = null;
+    if (state.mode === 'campaign') {
+      loadLevel(state.currentLevelIdx);
+    } else {
+      bannerTitle.textContent = 'Freehand Obsidian Studio';
+      bannerHint.textContent = 'Experiment with symmetry, scale, and export your artwork.';
+      updateHUD();
+    }
+  });
+
+  btnUndo.addEventListener('click', () => {
+    state.strokes.pop();
+  });
+
+  btnClear.addEventListener('click', () => {
+    state.strokes = [];
+    if (state.mode === 'campaign') {
+      loadLevel(state.currentLevelIdx);
+    }
+  });
+
+  btnRestart.addEventListener('click', () => {
+    loadLevel(state.currentLevelIdx);
+  });
+
+  btnRetryLevel.addEventListener('click', () => {
+    loadLevel(state.currentLevelIdx);
+  });
+
+  btnNextLevel.addEventListener('click', () => {
+    if (state.currentLevelIdx < LEVELS.length - 1) {
+      loadLevel(state.currentLevelIdx + 1);
+    }
+  });
+
+  btnSound.addEventListener('click', () => {
+    sound.enabled = !sound.enabled;
+    btnSound.textContent = sound.enabled ? '🔊' : '🔇';
+  });
+
+  btnExport.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = `obsidian-pantograph-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  // Level Select Modal
+  btnLevels.addEventListener('click', () => {
+    levelGrid.innerHTML = '';
+    LEVELS.forEach((lvl, idx) => {
+      const unlocked = lvl.id <= saveData.unlockedLevel;
+      const card = document.createElement('div');
+      card.className = `level-card ${!unlocked ? 'locked' : ''} ${idx === state.currentLevelIdx ? 'active' : ''}`;
+      const stars = saveData.stars[lvl.id] || 0;
+      card.innerHTML = `
+        <div class="level-card-title">${lvl.name}</div>
+        <div class="level-card-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      `;
+      if (unlocked) {
+        card.addEventListener('click', () => {
+          state.mode = 'campaign';
+          btnModeToggle.textContent = 'Freehand Studio';
+          freehandTools.style.display = 'none';
+          loadLevel(idx);
+          modalLevels.classList.add('hidden');
+        });
+      }
+      levelGrid.appendChild(card);
+    });
+    modalLevels.classList.remove('hidden');
+  });
+
+  btnCloseLevels.addEventListener('click', () => modalLevels.classList.add('hidden'));
+  btnHelp.addEventListener('click', () => modalHelp.classList.remove('hidden'));
+  btnCloseHelp.addEventListener('click', () => modalHelp.classList.add('hidden'));
+  btnStartPlaying.addEventListener('click', () => modalHelp.classList.add('hidden'));
+
+  // --- Rendering ---
+  function drawGrid() {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+    ctx.lineWidth = 1;
+    const step = 40;
+    for (let x = 0; x < state.width; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, state.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < state.height; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(state.width, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawPlates() {
+    // Left Driver Pad
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(state.driverCenter.x, state.driverCenter.y, state.padRadius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(20, 24, 36, 0.85)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+    ctx.stroke();
+
+    // Crosshair on Driver Pad
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(state.driverCenter.x - state.padRadius, state.driverCenter.y);
+    ctx.lineTo(state.driverCenter.x + state.padRadius, state.driverCenter.y);
+    ctx.moveTo(state.driverCenter.x, state.driverCenter.y - state.padRadius);
+    ctx.lineTo(state.driverCenter.x, state.driverCenter.y + state.padRadius);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.55)';
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DRIVER PAD', state.driverCenter.x, state.driverCenter.y + state.padRadius + 20);
+
+    // Right Obsidian Slate
+    ctx.beginPath();
+    ctx.arc(state.slateCenter.x, state.slateCenter.y, state.slateRadius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(12, 15, 24, 0.92)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.fillText('OBSIDIAN SLATE', state.slateCenter.x, state.slateCenter.y + state.slateRadius + 20);
+    ctx.restore();
+  }
+
+  function drawBlueprint() {
+    if (state.mode !== 'campaign' || state.targetNodes.length === 0) return;
+    ctx.save();
+    ctx.beginPath();
+    state.targetNodes.forEach((n, i) => {
+      if (i === 0) ctx.moveTo(n.x, n.y);
+      else ctx.lineTo(n.x, n.y);
+    });
+    ctx.closePath();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw target nodes
+    for (const n of state.targetNodes) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.hit ? 3.5 : 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = n.hit ? '#34d399' : 'rgba(56, 189, 248, 0.45)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawStrokes() {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const sym = state.mode === 'freehand' ? state.symmetry : 1;
+
+    for (const stroke of state.strokes) {
+      if (stroke.points.length < 2) continue;
+      for (let s = 0; s < sym; s++) {
+        const angle = (s / sym) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(state.slateCenter.x, state.slateCenter.y);
+        ctx.rotate(angle);
+        ctx.translate(-state.slateCenter.x, -state.slateCenter.y);
+
+        ctx.beginPath();
+        stroke.points.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = stroke.color;
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPantographLinkage() {
+    const driverAbs = {
+      x: state.driverCenter.x + state.driverPos.x,
+      y: state.driverCenter.y + state.driverPos.y,
+    };
+    const scribeAbs = state.scribePos;
+    const anchor = state.pivotAnchor;
+
+    const armLen = Math.max(220, state.width * 0.28);
+    const elbowDriver = solveTwoLinkIK(anchor, driverAbs, armLen, armLen, -1);
+    const elbowScribe = solveTwoLinkIK(anchor, scribeAbs, armLen, armLen, 1);
+
+    ctx.save();
+    // Draw mechanical arms
+    const drawRod = (p1, p2, color = '#334155', width = 6) => {
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    };
+
+    drawRod(anchor, elbowDriver, '#1e293b', 7);
+    drawRod(elbowDriver, driverAbs, '#334155', 5);
+    drawRod(anchor, elbowScribe, '#1e293b', 7);
+    drawRod(elbowScribe, scribeAbs, '#334155', 5);
+    drawRod(elbowDriver, elbowScribe, 'rgba(245, 158, 11, 0.35)', 2.5);
+
+    // Draw pivot joints
+    const drawPin = (p, r, fill) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    };
+
+    drawPin(anchor, 7, '#94a3b8');
+    drawPin(elbowDriver, 5, '#cbd5e1');
+    drawPin(elbowScribe, 5, '#cbd5e1');
+
+    // Driver Stylus (Gold)
+    ctx.beginPath();
+    ctx.arc(driverAbs.x, driverAbs.y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#f59e0b';
+    ctx.shadowColor = '#f59e0b';
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Scribe Nib (Cyan)
+    ctx.beginPath();
+    ctx.arc(scribeAbs.x, scribeAbs.y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // --- Main Loop ---
+  function tick() {
+    // Handle keyboard steering
+    if (state.keys.size > 0) {
+      const speed = state.precisionMode ? 1.4 : 3.4;
+      let vx = 0;
+      let vy = 0;
+      if (state.keys.has('arrowleft') || state.keys.has('a')) vx -= speed;
+      if (state.keys.has('arrowright') || state.keys.has('d')) vx += speed;
+      if (state.keys.has('arrowup') || state.keys.has('w')) vy -= speed;
+      if (state.keys.has('arrowdown') || state.keys.has('s')) vy += speed;
+
+      if (vx !== 0 || vy !== 0) {
+        const nextCanvasPt = {
+          x: state.driverCenter.x + state.driverPos.x + vx,
+          y: state.driverCenter.y + state.driverPos.y + vy,
+        };
+        moveDriverTo(nextCanvasPt);
+      }
+    }
+
+    ctx.clearRect(0, 0, state.width, state.height);
+    drawGrid();
+    drawPlates();
+    drawBlueprint();
+    drawStrokes();
+    drawPantographLinkage();
+
+    requestAnimationFrame(tick);
+  }
+
+  // Boot
+  resize();
+  loadLevel(0);
+  requestAnimationFrame(tick);
+})();

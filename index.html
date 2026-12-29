@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Obsidian Pantograph — Precision Kinematic Drawing Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD -->
+    <header class="hud-bar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">◈</div>
+        <div>
+          <h1>OBSIDIAN PANTOGRAPH</h1>
+          <span class="subtitle">Kinematic Precision &amp; Sacred Geometry</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">MODE</span>
+          <span id="hud-mode" class="stat-value">CAMPAIGN</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">LEVEL</span>
+          <span id="hud-level" class="stat-value">1 / 8</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">ACCURACY</span>
+          <span id="hud-accuracy" class="stat-value">100%</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">PROGRESS</span>
+          <span id="hud-progress" class="stat-value">0%</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill combo-pill">
+          <span class="stat-label">COMBO</span>
+          <span id="hud-combo" class="stat-value">1x</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-mode-toggle" class="btn btn-secondary" title="Switch between Campaign and Freehand Studio">
+          Freehand Studio
+        </button>
+        <button id="btn-levels" class="btn btn-secondary" title="Select Level">
+          Levels
+        </button>
+        <button id="btn-sound" class="btn btn-icon" title="Toggle Sound" aria-label="Toggle Sound">
+          🔊
+        </button>
+        <button id="btn-help" class="btn btn-icon" title="How to Play" aria-label="How to Play">
+          ?
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Canvas Container -->
+      <div class="canvas-stage">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Floating Precision Indicator -->
+        <div id="precision-badge" class="precision-badge hidden">
+          PRECISION MODE (SHIFT)
+        </div>
+
+        <!-- Level Title Banner -->
+        <div id="level-banner" class="level-banner">
+          <span id="banner-title">I. Obsidian Triangle</span>
+          <span id="banner-hint">Drag the gold Driver Stylus to trace the cyan blueprint</span>
+        </div>
+      </div>
+
+      <!-- Right Control Panel -->
+      <aside class="control-panel">
+        <section class="panel-section">
+          <h2>Pantograph Controls</h2>
+          <div class="control-group">
+            <label for="select-scale">Linkage Scale</label>
+            <select id="select-scale">
+              <option value="1">1.0x (Direct)</option>
+              <option value="1.25">1.25x (Amplified)</option>
+              <option value="1.5" selected>1.5x (Standard)</option>
+              <option value="2">2.0x (Grand)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="select-symmetry">Radial Symmetry</label>
+            <select id="select-symmetry">
+              <option value="1" selected>1x (Single Nib)</option>
+              <option value="2">2x (Bilateral)</option>
+              <option value="4">4x (Quadruple)</option>
+              <option value="6">6x (Hexagonal)</option>
+            </select>
+          </div>
+
+          <div class="control-group toggle-row">
+            <label for="toggle-mirror">Mirror X-Axis</label>
+            <input type="checkbox" id="toggle-mirror" />
+          </div>
+
+          <div class="control-group toggle-row">
+            <label for="toggle-precision">Precision Slow-Mo (Shift)</label>
+            <input type="checkbox" id="toggle-precision" />
+          </div>
+        </section>
+
+        <section class="panel-section" id="freehand-tools" style="display: none;">
+          <h2>Studio Tools</h2>
+          <div class="control-group">
+            <label for="select-ink-color">Scribe Ink</label>
+            <select id="select-ink-color">
+              <option value="#38bdf8">Cyan Resonance</option>
+              <option value="#f59e0b">Molten Gold</option>
+              <option value="#c084fc">Amethyst Glow</option>
+              <option value="#34d399">Emerald Pulse</option>
+              <option value="#fb7185">Crimson Spark</option>
+            </select>
+          </div>
+          <button id="btn-export" class="btn btn-primary full-width">
+            Export Artwork (PNG)
+          </button>
+        </section>
+
+        <section class="panel-section">
+          <h2>Slate Actions</h2>
+          <div class="button-grid">
+            <button id="btn-undo" class="btn btn-secondary">Undo Stroke</button>
+            <button id="btn-clear" class="btn btn-secondary">Clear Slate</button>
+            <button id="btn-restart" class="btn btn-primary full-width">Restart Level</button>
+          </div>
+        </section>
+
+        <section class="panel-section tips-section">
+          <h2>Telemetry</h2>
+          <p class="tip-text">
+            <strong>Mouse / Touch:</strong> Drag anywhere on the left Driver Pad or hold <kbd>Space</kbd> + move cursor.<br />
+            <strong>Keyboard:</strong> <kbd>WASD</kbd> / <kbd>Arrows</kbd> to steer, <kbd>Shift</kbd> for precision.
+          </p>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Level Complete / Result Modal -->
+    <div id="modal-result" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-stars" id="result-stars">★★★</div>
+        <h2 id="result-title">Blueprint Complete!</h2>
+        <p id="result-subtitle">The obsidian slate resonates with your precision.</p>
+        <div class="result-metrics">
+          <div class="metric">
+            <span>Accuracy</span>
+            <strong id="result-accuracy">98%</strong>
+          </div>
+          <div class="metric">
+            <span>Score</span>
+            <strong id="result-score">2,450</strong>
+          </div>
+          <div class="metric">
+            <span>Time</span>
+            <strong id="result-time">14.2s</strong>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-retry-level" class="btn btn-secondary">Replay</button>
+          <button id="btn-next-level" class="btn btn-primary">Next Blueprint →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select Modal -->
+    <div id="modal-levels" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>Select Blueprint</h2>
+          <button id="btn-close-levels" class="btn btn-icon">✕</button>
+        </div>
+        <div id="level-grid" class="level-grid"></div>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>How to Play</h2>
+          <button id="btn-close-help" class="btn btn-icon">✕</button>
+        </div>
+        <div class="help-body">
+          <p><strong>1. Guide the Driver Stylus:</strong> Click and drag on the left <em>Driver Pad</em> (or use <kbd>WASD</kbd> / <kbd>Arrows</kbd>) to move the golden stylus.</p>
+          <p><strong>2. Watch the Pantograph:</strong> The articulated obsidian arms translate your motion to the glowing <em>Scribe Nib</em> on the right slate.</p>
+          <p><strong>3. Trace the Blueprint:</strong> Follow the dashed cyan geometry to fill all target nodes. Staying close builds your <strong>Combo Multiplier</strong> and keeps accuracy high.</p>
+          <p><strong>4. Precision Mode:</strong> Hold <kbd>Shift</kbd> to dampen movement speed for sharp corners.</p>
+          <p><strong>5. Freehand Studio:</strong> Switch to Studio mode anytime to experiment with radial symmetry, mirror axes, and export your art as PNG.</p>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-start-playing" class="btn btn-primary">Got It</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

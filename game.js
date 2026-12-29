@@ -241,6 +241,8 @@
     unlockedLevel: 1,
     stars: {}, // { levelId: 1..3 }
     bestScores: {},
+    bestTimes: {},
+    ranks: {}, // { levelId: 'S' | 'A' | 'B' }
   };
 
   try {
@@ -442,7 +444,9 @@
     infoLevelName.textContent = lvl.name;
     const bestStars = saveData.stars[lvl.id] || 0;
     const bestScore = saveData.bestScores[lvl.id] || 0;
-    infoBestScore.textContent = `Best: ${bestScore} ${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}`;
+    const bestTime = saveData.bestTimes[lvl.id] ? `${saveData.bestTimes[lvl.id].toFixed(1)}s` : '—';
+    const rank = saveData.ranks[lvl.id] || '—';
+    infoBestScore.textContent = `Best: ${bestScore} (${rank}) · ${bestTime} ${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}`;
     infoTolerance.textContent = `Tolerance: ${lvl.tolerance}px`;
     buildLevelTargets();
     drawMiniBlueprint();
@@ -638,24 +642,33 @@
     endStroke();
     sound.playComplete();
 
-    const elapsed = ((performance.now() - state.startTime) / 1000).toFixed(1);
+    const elapsedNum = (performance.now() - state.startTime) / 1000;
+    const elapsed = elapsedNum.toFixed(1);
     const acc = state.totalSamples > 0
       ? Math.round((state.onPathSamples / state.totalSamples) * 100)
       : 100;
 
     let stars = 1;
-    if (acc >= 85) stars = 2;
-    if (acc >= 94) stars = 3;
+    let rank = 'B';
+    if (acc >= 85) { stars = 2; rank = 'A'; }
+    if (acc >= 94) { stars = 3; rank = 'S'; }
 
     const lvl = LEVELS[state.currentLevelIdx];
     saveData.stars[lvl.id] = Math.max(saveData.stars[lvl.id] || 0, stars);
     saveData.bestScores[lvl.id] = Math.max(saveData.bestScores[lvl.id] || 0, state.score);
+    if (!saveData.bestTimes[lvl.id] || elapsedNum < saveData.bestTimes[lvl.id]) {
+      saveData.bestTimes[lvl.id] = elapsedNum;
+    }
+    const rankOrder = { S: 3, A: 2, B: 1 };
+    if (!saveData.ranks[lvl.id] || rankOrder[rank] > rankOrder[saveData.ranks[lvl.id]]) {
+      saveData.ranks[lvl.id] = rank;
+    }
     if (lvl.id >= saveData.unlockedLevel && lvl.id < LEVELS.length) {
       saveData.unlockedLevel = lvl.id + 1;
     }
     persistSave();
 
-    resultStars.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} · RANK ${rank}`;
     resultTitle.textContent = `${lvl.name} Complete!`;
     resultSubtitle.textContent = stars === 3
       ? 'Masterwork precision! The obsidian slate resonates.'
@@ -771,15 +784,17 @@
       const card = document.createElement('div');
       card.className = `level-card ${!unlocked ? 'locked' : ''} ${idx === state.currentLevelIdx ? 'active' : ''}`;
       const stars = saveData.stars[lvl.id] || 0;
+      const rank = saveData.ranks[lvl.id] || '—';
+      const bestTime = saveData.bestTimes[lvl.id] ? `${saveData.bestTimes[lvl.id].toFixed(1)}s` : '—';
       const badgeClass = lvl.difficulty.toLowerCase();
       card.innerHTML = `
         <div class="level-card-top">
           <span class="level-badge ${badgeClass}">${lvl.difficulty}</span>
-          <span class="level-lock">${unlocked ? 'UNLOCKED' : 'LOCKED'}</span>
+          <span class="level-lock">${unlocked ? `RANK ${rank}` : 'LOCKED'}</span>
         </div>
         <div class="level-card-title">${lvl.name}</div>
         <div class="level-card-desc">${lvl.desc}</div>
-        <div class="level-card-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+        <div class="level-card-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} · ${bestTime}</div>
       `;
       if (unlocked) {
         card.addEventListener('click', () => {

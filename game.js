@@ -82,6 +82,7 @@
   const btnOkSound = document.getElementById('btn-ok-sound');
   const btnTestSound = document.getElementById('btn-test-sound');
   const settingMute = document.getElementById('setting-mute');
+  const settingMusic = document.getElementById('setting-music');
   const settingVolume = document.getElementById('setting-volume');
   const settingVolumeVal = document.getElementById('setting-volume-val');
 
@@ -93,9 +94,35 @@
   class SoundEngine {
     constructor() {
       this.enabled = true;
+      this.musicEnabled = true;
       this.volume = 1.0;
       this.ctx = null;
       this.lastTick = 0;
+      this.bgmOsc = null;
+      this.bgmGain = null;
+    }
+
+    startMusic() {
+      if (!this.enabled || !this.musicEnabled) return;
+      this.init();
+      if (!this.ctx || this.bgmOsc) return;
+      this.bgmOsc = this.ctx.createOscillator();
+      this.bgmGain = this.ctx.createGain();
+      this.bgmOsc.type = 'sine';
+      this.bgmOsc.frequency.setValueAtTime(110, this.ctx.currentTime);
+      this.bgmGain.gain.setValueAtTime(0.015 * this.volume, this.ctx.currentTime);
+      this.bgmOsc.connect(this.bgmGain);
+      this.bgmGain.connect(this.ctx.destination);
+      this.bgmOsc.start();
+    }
+
+    stopMusic() {
+      if (this.bgmOsc) {
+        try { this.bgmOsc.stop(); } catch (_) {}
+        this.bgmOsc.disconnect();
+        this.bgmOsc = null;
+        this.bgmGain = null;
+      }
     }
 
     init() {
@@ -243,6 +270,7 @@
     bestScores: {},
     bestTimes: {},
     ranks: {}, // { levelId: 'S' | 'A' | 'B' }
+    settings: { soundEnabled: true, musicEnabled: true, volume: 1.0 },
   };
 
   try {
@@ -250,6 +278,12 @@
     if (raw) saveData = { ...saveData, ...JSON.parse(raw) };
   } catch (_) {
     // Ignore storage errors
+  }
+  if (saveData.settings) {
+    sound.enabled = saveData.settings.soundEnabled ?? true;
+    sound.musicEnabled = saveData.settings.musicEnabled ?? true;
+    sound.volume = saveData.settings.volume ?? 1.0;
+    btnSound.textContent = sound.enabled ? '🔊' : '🔇';
   }
 
   function persistSave() {
@@ -819,6 +853,7 @@
   dashPlay.addEventListener('click', () => {
     dashboardScreen.classList.add('hidden');
     sound.init();
+    sound.startMusic();
   });
 
   btnMenu.addEventListener('click', () => {
@@ -841,6 +876,7 @@
 
   dashSound.addEventListener('click', () => {
     settingMute.checked = sound.enabled;
+    settingMusic.checked = sound.musicEnabled;
     settingVolume.value = Math.round(sound.volume * 100);
     settingVolumeVal.textContent = `${settingVolume.value}%`;
     modalSound.classList.remove('hidden');
@@ -849,11 +885,28 @@
   settingMute.addEventListener('change', (e) => {
     sound.enabled = e.target.checked;
     btnSound.textContent = sound.enabled ? '🔊' : '🔇';
+    if (!sound.enabled) sound.stopMusic();
+    else sound.startMusic();
+    saveData.settings.soundEnabled = sound.enabled;
+    persistSave();
+  });
+
+  settingMusic.addEventListener('change', (e) => {
+    sound.musicEnabled = e.target.checked;
+    if (sound.musicEnabled) sound.startMusic();
+    else sound.stopMusic();
+    saveData.settings.musicEnabled = sound.musicEnabled;
+    persistSave();
   });
 
   settingVolume.addEventListener('input', (e) => {
     sound.volume = parseInt(e.target.value, 10) / 100;
     settingVolumeVal.textContent = `${e.target.value}%`;
+    if (sound.bgmGain && sound.ctx) {
+      sound.bgmGain.gain.setValueAtTime(0.015 * sound.volume, sound.ctx.currentTime);
+    }
+    saveData.settings.volume = sound.volume;
+    persistSave();
   });
 
   btnTestSound.addEventListener('click', () => sound.playComplete());

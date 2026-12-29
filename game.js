@@ -53,6 +53,7 @@
   const resultScore = document.getElementById('result-score');
   const resultTime = document.getElementById('result-time');
   const btnRetryLevel = document.getElementById('btn-retry-level');
+  const btnResultDashboard = document.getElementById('btn-result-dashboard');
   const btnNextLevel = document.getElementById('btn-next-level');
 
   const modalLevels = document.getElementById('modal-levels');
@@ -807,6 +808,11 @@
 
   btnRetryLevel.addEventListener('click', () => {
     loadLevel(state.currentLevelIdx);
+  });
+
+  btnResultDashboard.addEventListener('click', () => {
+    modalResult.classList.add('hidden');
+    dashboardScreen.classList.remove('hidden');
   });
 
   btnNextLevel.addEventListener('click', () => {

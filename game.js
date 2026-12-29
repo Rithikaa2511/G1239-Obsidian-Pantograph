@@ -341,6 +341,7 @@
     checkpoint: null, // { x, y, active }
     hazards: [], // Dangerous moving obstacles
     exitPortal: null, // { x, y, active }
+    confetti: [], // Sparkling confetti particles on level completion
 
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
@@ -702,16 +703,32 @@
     }
     persistSave();
 
+    const isFinal = state.currentLevelIdx === LEVELS.length - 1;
     resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} · RANK ${rank}`;
-    resultTitle.textContent = `${lvl.name} Complete!`;
-    resultSubtitle.textContent = stars === 3
-      ? 'Masterwork precision! The obsidian slate resonates.'
-      : 'Blueprint traced. Replay for a 3-star masterwork.';
+    resultTitle.textContent = isFinal ? 'GRAND OBSIDIAN VICTORY!' : `${lvl.name} Complete!`;
+    resultSubtitle.textContent = isFinal
+      ? 'You have conquered all 3 realms of the Obsidian Pantograph!'
+      : (stars === 3
+        ? 'Masterwork precision! The obsidian slate resonates.'
+        : 'Blueprint traced. Replay for a 3-star masterwork.');
     resultAccuracy.textContent = `${acc}%`;
     resultScore.textContent = state.score.toLocaleString();
     resultTime.textContent = `${elapsed}s`;
 
-    btnNextLevel.style.display = state.currentLevelIdx < LEVELS.length - 1 ? 'inline-block' : 'none';
+    // Spawn sparkling confetti
+    const colors = ['#22d3ee', '#ff5a1f', '#a855f7', '#34d399', '#fbbf24'];
+    state.confetti = Array.from({ length: 80 }, () => ({
+      x: Math.random() * state.width,
+      y: -10 - Math.random() * 120,
+      vx: (Math.random() - 0.5) * 3,
+      vy: 2 + Math.random() * 3.5,
+      size: 3 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    }));
+
+    btnRetryLevel.textContent = 'PLAY AGAIN';
+    btnNextLevel.textContent = 'NEXT LEVEL →';
+    btnNextLevel.style.display = !isFinal ? 'inline-block' : 'none';
     modalResult.classList.remove('hidden');
   }
 
@@ -1664,6 +1681,20 @@
     drawShadowEcho();
     drawPlayerAndWorld();
     drawPantographLinkage();
+
+    // Draw sparkling confetti
+    if (state.confetti.length > 0) {
+      ctx.save();
+      for (let i = state.confetti.length - 1; i >= 0; i--) {
+        const c = state.confetti[i];
+        c.x += c.vx;
+        c.y += c.vy;
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x, c.y, c.size, c.size);
+        if (c.y > state.height + 20) state.confetti.splice(i, 1);
+      }
+      ctx.restore();
+    }
 
     requestAnimationFrame(tick);
   }

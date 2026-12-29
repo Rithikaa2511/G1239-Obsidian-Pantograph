@@ -965,12 +965,30 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Draw target nodes
+    // Draw target nodes & highlight next active node
+    let nextNode = null;
     for (const n of state.targetNodes) {
+      if (!n.hit && !nextNode) nextNode = n;
       ctx.beginPath();
       ctx.arc(n.x, n.y, n.hit ? 3.5 : 2.5, 0, Math.PI * 2);
       ctx.fillStyle = n.hit ? '#34d399' : 'rgba(56, 189, 248, 0.45)';
       ctx.fill();
+    }
+
+    if (nextNode) {
+      // Blueprint projection beam from pivot anchor to next node
+      ctx.beginPath();
+      ctx.moveTo(state.pivotAnchor.x, state.pivotAnchor.y);
+      ctx.lineTo(nextNode.x, nextNode.y);
+      ctx.strokeStyle = 'rgba(255, 90, 31, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(nextNode.x, nextNode.y, 7, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff5a1f';
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
     ctx.restore();
   }

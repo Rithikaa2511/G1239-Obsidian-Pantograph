@@ -23,6 +23,7 @@
   const infoBestScore = document.getElementById('info-best-score');
   const infoTolerance = document.getElementById('info-tolerance');
   const btnKeyShift = document.getElementById('btn-key-shift');
+  const btnKeyJump = document.getElementById('btn-key-jump');
 
   const bannerTitle = document.getElementById('banner-title');
   const bannerHint = document.getElementById('banner-hint');
@@ -284,6 +285,19 @@
     currentStroke: null,
     shadowEcho: [], // trailing {x, y, alpha} points for Shadow Echo effect
 
+    // Glowing Player Character (Physics, Jumping, Climbing, Collisions)
+    player: {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      grounded: false,
+      climbing: false,
+    },
+    platforms: [],
+    ladders: [],
+
     // Level progress
     targetNodes: [], // [{ x, y, hit: false }]
     hitCount: 0,
@@ -326,10 +340,31 @@
     if (state.mode === 'campaign') {
       buildLevelTargets();
     }
+    buildPhysicsWorld();
     updateScribePosition();
   }
 
   window.addEventListener('resize', resize);
+
+  function buildPhysicsWorld() {
+    const cx = state.slateCenter.x;
+    const cy = state.slateCenter.y;
+    const r = state.slateRadius;
+    state.platforms = [
+      { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10 },
+      { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8 },
+      { x: cx + r * 0.08, y: cy - r * 0.15, w: r * 0.55, h: 8 },
+    ];
+    state.ladders = [
+      { x: cx - r * 0.15, y: cy - r * 0.15, w: 18, h: r * 0.87 },
+    ];
+    state.player.x = cx;
+    state.player.y = cy + r * 0.6;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.grounded = false;
+    state.player.climbing = false;
+  }
 
   function buildLevelTargets() {
     const lvl = LEVELS[state.currentLevelIdx];
@@ -475,6 +510,15 @@
       state.precisionMode = true;
       togglePrecision.checked = true;
       precisionBadge.classList.remove('hidden');
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      if (state.player.grounded || state.player.climbing) {
+        state.player.vy = -8.5;
+        state.player.grounded = false;
+        state.player.climbing = false;
+        sound.playTone(440, 0.08, 'sine', 0.05);
+      }
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
       state.keys.add(e.key.toLowerCase());
@@ -796,6 +840,15 @@
     precisionBadge.classList.toggle('hidden', !state.precisionMode);
   });
 
+  btnKeyJump.addEventListener('click', () => {
+    if (state.player.grounded || state.player.climbing) {
+      state.player.vy = -8.5;
+      state.player.grounded = false;
+      state.player.climbing = false;
+      sound.playTone(440, 0.08, 'sine', 0.05);
+    }
+  });
+
   dashExit.addEventListener('click', () => {
     window.close();
     // Fallback if browser blocks window.close()
@@ -1064,8 +1117,104 @@
     ctx.restore();
   }
 
+  function updatePlayerPhysics() {
+    const p = state.player;
+    const moveSpeed = state.precisionMode ? 1.8 : 3.6;
+
+    // Horizontal input
+    let targetVx = 0;
+    if (state.keys.has('arrowleft') || state.keys.has('a')) targetVx -= moveSpeed;
+    if (state.keys.has('arrowright') || state.keys.has('d')) targetVx += moveSpeed;
+    p.vx += (targetVx - p.vx) * 0.25;
+
+    // Check ladder overlap for climbing
+    const onLadder = state.ladders.some(
+      (l) => p.x >= l.x - 6 && p.x <= l.x + l.w + 6 && p.y >= l.y - 6 && p.y <= l.y + l.h + 6
+    );
+    const up = state.keys.has('arrowup') || state.keys.has('w');
+    const down = state.keys.has('arrowdown') || state.keys.has('s');
+
+    if (onLadder && (up || down)) {
+      p.climbing = true;
+      p.vy = up ? -2.8 : 2.8;
+    } else if (p.climbing && !onLadder) {
+      p.climbing = false;
+    } else if (p.climbing) {
+      p.vy = 0;
+    } else {
+      p.vy += 0.42; // gravity
+    }
+
+    p.x += p.vx;
+    p.y += p.vy;
+    p.grounded = false;
+
+    // Platform collisions (top-down landing)
+    if (!p.climbing && p.vy >= 0) {
+      for (const plat of state.platforms) {
+        if (
+          p.x + p.radius * 0.6 >= plat.x &&
+          p.x - p.radius * 0.6 <= plat.x + plat.w &&
+          p.y + p.radius >= plat.y &&
+          p.y + p.radius - p.vy <= plat.y + 8
+        ) {
+          p.y = plat.y - p.radius;
+          p.vy = 0;
+          p.grounded = true;
+        }
+      }
+    }
+
+    // Clamp to slate bounds
+    const minX = state.slateCenter.x - state.slateRadius + p.radius;
+    const maxX = state.slateCenter.x + state.slateRadius - p.radius;
+    const maxY = state.slateCenter.y + state.slateRadius - p.radius;
+    if (p.x < minX) { p.x = minX; p.vx = 0; }
+    if (p.x > maxX) { p.x = maxX; p.vx = 0; }
+    if (p.y > maxY) { p.y = maxY; p.vy = 0; p.grounded = true; }
+  }
+
+  function drawPlayerAndWorld() {
+    ctx.save();
+    // Draw ladders
+    for (const l of state.ladders) {
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(l.x, l.y, l.w, l.h);
+      for (let ry = l.y + 10; ry < l.y + l.h; ry += 14) {
+        ctx.beginPath();
+        ctx.moveTo(l.x, ry);
+        ctx.lineTo(l.x + l.w, ry);
+        ctx.stroke();
+      }
+    }
+
+    // Draw platforms
+    for (const plat of state.platforms) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Draw glowing player character
+    const p = state.player;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fillStyle = p.climbing ? '#a855f7' : '#22d3ee';
+    ctx.shadowColor = p.climbing ? '#a855f7' : '#22d3ee';
+    ctx.shadowBlur = 18;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // --- Main Loop ---
   function tick() {
+    updatePlayerPhysics();
     if (state.mode === 'campaign' && !state.levelCompleted && state.startTime > 0) {
       const secs = (performance.now() - state.startTime) / 1000;
       const mins = Math.floor(secs / 60);
@@ -1098,6 +1247,7 @@
     drawBlueprint();
     drawStrokes();
     drawShadowEcho();
+    drawPlayerAndWorld();
     drawPantographLinkage();
 
     requestAnimationFrame(tick);

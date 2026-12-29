@@ -369,6 +369,19 @@
         { x: cx + r * 0.38, y: cy, collected: false },
         { x: cx, y: cy - r * 0.38, collected: false },
       ];
+    } else if (state.currentLevelIdx === 2) {
+      // Level 3: Astral Vault (Hard) — narrower floating platforms with orange highlights
+      state.platforms = [
+        { x: cx - r * 0.8, y: cy + r * 0.72, w: r * 1.6, h: 10, fragile: false, broken: false, timer: 0 },
+        { x: cx - r * 0.55, y: cy + r * 0.35, w: r * 0.38, h: 8, fragile: true, broken: false, timer: 0 },
+        { x: cx + r * 0.2, y: cy + r * 0.05, w: r * 0.38, h: 8, fragile: true, broken: false, timer: 0 },
+        { x: cx - r * 0.2, y: cy - r * 0.32, w: r * 0.4, h: 8, crystal: true, broken: false, timer: 0 },
+      ];
+      state.shards = [
+        { x: cx - r * 0.36, y: cy + r * 0.22, collected: false },
+        { x: cx + r * 0.38, y: cy - r * 0.08, collected: false },
+        { x: cx, y: cy - r * 0.45, collected: false },
+      ];
     } else {
       state.platforms = [
         { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
@@ -1457,6 +1470,24 @@
         ctx.fill();
         ctx.shadowBlur = 0;
       }
+    }
+
+    // Astral Vault (Level 3) futuristic dark environment, glowing structure & orange highlights
+    if (state.currentLevelIdx === 2) {
+      const cx = state.slateCenter.x;
+      const cy = state.slateCenter.y;
+      const r = state.slateRadius;
+
+      // Concentric glowing astral rings
+      ctx.save();
+      [0.45, 0.72, 0.92].forEach((scale, idx) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * scale, 0, Math.PI * 2);
+        ctx.strokeStyle = idx === 1 ? 'rgba(255, 90, 31, 0.32)' : 'rgba(168, 85, 247, 0.22)';
+        ctx.lineWidth = idx === 1 ? 2 : 1;
+        ctx.stroke();
+      });
+      ctx.restore();
     }
 
     // Draw glowing player character

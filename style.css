@@ -428,20 +428,64 @@ kbd {
 
 .level-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 
 .level-card {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(15, 23, 42, 0.8);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 14px;
   cursor: pointer;
   transition: all 0.15s ease;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+}
+
+.level-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.level-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.level-badge.easy {
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--accent-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+.level-badge.medium {
+  background: rgba(255, 90, 31, 0.18);
+  color: var(--accent-lava);
+  border: 1px solid rgba(255, 90, 31, 0.45);
+}
+
+.level-badge.hard {
+  background: rgba(168, 85, 247, 0.22);
+  color: var(--accent-purple);
+  border: 1px solid rgba(168, 85, 247, 0.5);
+}
+
+.level-lock {
+  font-size: 9px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.level-card-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .level-card:hover:not(.locked) {

@@ -207,59 +207,30 @@
   const LEVELS = [
     {
       id: 1,
-      name: 'I. Obsidian Triangle',
-      hint: 'Drag the gold Driver Stylus to trace the cyan triangle.',
+      name: 'I. Volcanic Quarry',
+      difficulty: 'Easy',
+      desc: 'Trace the molten obsidian triangle.',
+      hint: 'Drag the lava Driver Stylus to trace the cyan triangle.',
       points: generatePolygon(3, 0.65, -Math.PI / 2, 16),
-      tolerance: 26,
+      tolerance: 28,
     },
     {
       id: 2,
-      name: 'II. Sacred Diamond',
-      hint: 'Steady corners yield higher combo multipliers.',
-      points: generatePolygon(4, 0.68, 0, 16),
-      tolerance: 24,
-    },
-    {
-      id: 3,
-      name: 'III. Hexagon Lattice',
-      hint: 'Hold Shift for Precision Mode on tight angles.',
-      points: generatePolygon(6, 0.66, 0, 12),
-      tolerance: 23,
-    },
-    {
-      id: 4,
-      name: 'IV. Pentagram Seal',
-      hint: 'Follow the 5-pointed star around its perimeter.',
+      name: 'II. Crystal Canvers',
+      difficulty: 'Medium',
+      desc: 'Carve the 5-pointed crystal seal.',
+      hint: 'Hold Shift for Precision Mode on sharp crystal vertices.',
       points: generateStar(5, 0.72, 0.31, 9),
       tolerance: 22,
     },
     {
-      id: 5,
-      name: 'V. Infinity Loop',
-      hint: 'A smooth figure-eight Lissajous harmonic.',
-      points: generateLissajous(1, 2, Math.PI / 2, 84),
-      tolerance: 22,
-    },
-    {
-      id: 6,
-      name: 'VI. Trefoil Rose',
-      hint: 'Three-petaled sacred rose curve.',
-      points: generateRose(3, 96),
-      tolerance: 21,
-    },
-    {
-      id: 7,
-      name: 'VII. Octagram Gear',
-      hint: 'Eight-pointed clockwork star.',
-      points: generateStar(8, 0.72, 0.44, 7),
-      tolerance: 20,
-    },
-    {
-      id: 8,
-      name: 'VIII. Grand Mandala',
-      hint: 'Master the 2:3 harmonic weave.',
+      id: 3,
+      name: 'III. Astral Vault',
+      difficulty: 'Hard',
+      desc: 'Master the 2:3 harmonic weave.',
+      hint: 'Navigate the astral Lissajous harmonic with steady control.',
       points: generateLissajous(2, 3, Math.PI / 4, 110),
-      tolerance: 19,
+      tolerance: 18,
     },
   ];
 
@@ -705,8 +676,14 @@
       const card = document.createElement('div');
       card.className = `level-card ${!unlocked ? 'locked' : ''} ${idx === state.currentLevelIdx ? 'active' : ''}`;
       const stars = saveData.stars[lvl.id] || 0;
+      const badgeClass = lvl.difficulty.toLowerCase();
       card.innerHTML = `
+        <div class="level-card-top">
+          <span class="level-badge ${badgeClass}">${lvl.difficulty}</span>
+          <span class="level-lock">${unlocked ? 'UNLOCKED' : 'LOCKED'}</span>
+        </div>
         <div class="level-card-title">${lvl.name}</div>
+        <div class="level-card-desc">${lvl.desc}</div>
         <div class="level-card-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
       `;
       if (unlocked) {

@@ -356,17 +356,32 @@
     const cx = state.slateCenter.x;
     const cy = state.slateCenter.y;
     const r = state.slateRadius;
-    state.platforms = [
-      { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
-      { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8, fragile: true, broken: false, timer: 0 },
-      { x: cx + r * 0.08, y: cy - r * 0.15, w: r * 0.55, h: 8, crystal: true, broken: false, timer: 0 },
-    ];
+    if (state.currentLevelIdx === 1) {
+      // Level 2: Fragile glass platforms & crystal shelves
+      state.platforms = [
+        { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
+        { x: cx - r * 0.65, y: cy + r * 0.32, w: r * 0.48, h: 8, fragile: true, glass: true, broken: false, timer: 0 },
+        { x: cx + r * 0.15, y: cy + r * 0.12, w: r * 0.48, h: 8, fragile: true, glass: true, broken: false, timer: 0 },
+        { x: cx - r * 0.25, y: cy - r * 0.25, w: r * 0.5, h: 8, crystal: true, broken: false, timer: 0 },
+      ];
+      state.shards = [
+        { x: cx - r * 0.4, y: cy + r * 0.2, collected: false },
+        { x: cx + r * 0.38, y: cy, collected: false },
+        { x: cx, y: cy - r * 0.38, collected: false },
+      ];
+    } else {
+      state.platforms = [
+        { x: cx - r * 0.85, y: cy + r * 0.72, w: r * 1.7, h: 10, fragile: false, broken: false, timer: 0 },
+        { x: cx - r * 0.6, y: cy + r * 0.25, w: r * 0.55, h: 8, fragile: true, broken: false, timer: 0 },
+        { x: cx + r * 0.08, y: cy - r * 0.15, w: r * 0.55, h: 8, crystal: true, broken: false, timer: 0 },
+      ];
+      state.shards = [
+        { x: cx - r * 0.35, y: cy + r * 0.15, collected: false },
+        { x: cx + r * 0.35, y: cy - r * 0.25, collected: false },
+      ];
+    }
     state.ladders = [
       { x: cx - r * 0.15, y: cy - r * 0.15, w: 18, h: r * 0.87 },
-    ];
-    state.shards = [
-      { x: cx - r * 0.35, y: cy + r * 0.15, collected: false },
-      { x: cx + r * 0.35, y: cy - r * 0.25, collected: false },
     ];
     state.checkpoint = { x: cx - r * 0.32, y: cy + r * 0.25 - 12, active: false };
     state.player.x = cx;
@@ -1151,7 +1166,7 @@
       const dist = Math.hypot(state.scribePos.x - delayed.x, state.scribePos.y - delayed.y);
       state.stability = Math.max(0, Math.min(100, Math.round(100 - dist * 0.25)));
 
-      // Puzzle interaction: 3s Shadow Echo can also activate unhit target nodes
+      // Puzzle interaction: 3s Shadow Echo can also activate unhit target nodes & collect shards
       if (state.mode === 'campaign' && !state.levelCompleted) {
         const lvl = LEVELS[state.currentLevelIdx];
         for (const node of state.targetNodes) {
@@ -1160,6 +1175,14 @@
             state.hitCount++;
             state.score += 15;
             if (state.hitCount >= state.targetNodes.length) completeLevel();
+          }
+        }
+        for (const s of state.shards) {
+          if (!s.collected && Math.hypot(delayed.x - s.x, delayed.y - s.y) < 16) {
+            s.collected = true;
+            state.score += 100;
+            sound.playTone(880, 0.12, 'triangle', 0.08);
+            updateHUD();
           }
         }
       }

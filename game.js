@@ -686,7 +686,7 @@
 
   // --- Rendering ---
   function drawGrid() {
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.06)';
     ctx.lineWidth = 1;
     const step = 40;
     for (let x = 0; x < state.width; x += step) {
@@ -701,21 +701,46 @@
       ctx.lineTo(state.width, y);
       ctx.stroke();
     }
+
+    // Subtle volcanic lava fissures in background
+    ctx.save();
+    const lavaGrad = ctx.createRadialGradient(
+      state.driverCenter.x, state.driverCenter.y, 10,
+      state.driverCenter.x, state.driverCenter.y, state.padRadius * 1.9
+    );
+    lavaGrad.addColorStop(0, 'rgba(255, 90, 31, 0.14)');
+    lavaGrad.addColorStop(0.55, 'rgba(168, 85, 247, 0.07)');
+    lavaGrad.addColorStop(1, 'transparent');
+    ctx.fillStyle = lavaGrad;
+    ctx.fillRect(0, 0, state.width, state.height);
+    ctx.restore();
   }
 
   function drawPlates() {
-    // Left Driver Pad
+    // Left Driver Pad (Volcanic Lava + Purple Rim)
     ctx.save();
     ctx.beginPath();
     ctx.arc(state.driverCenter.x, state.driverCenter.y, state.padRadius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(20, 24, 36, 0.85)';
+    ctx.fillStyle = 'rgba(22, 10, 18, 0.88)';
     ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 90, 31, 0.65)';
+    ctx.shadowColor = 'rgba(255, 90, 31, 0.45)';
+    ctx.shadowBlur = 16;
     ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Futuristic outer reticle ring
+    ctx.beginPath();
+    ctx.arc(state.driverCenter.x, state.driverCenter.y, state.padRadius + 8, 0, Math.PI * 2);
+    ctx.setLineDash([8, 12]);
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // Crosshair on Driver Pad
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.14)';
+    ctx.strokeStyle = 'rgba(255, 90, 31, 0.22)';
     ctx.beginPath();
     ctx.moveTo(state.driverCenter.x - state.padRadius, state.driverCenter.y);
     ctx.lineTo(state.driverCenter.x + state.padRadius, state.driverCenter.y);
@@ -723,22 +748,33 @@
     ctx.lineTo(state.driverCenter.x, state.driverCenter.y + state.padRadius);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.55)';
-    ctx.font = '600 11px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(255, 138, 76, 0.85)';
+    ctx.font = '700 11px Inter, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('DRIVER PAD', state.driverCenter.x, state.driverCenter.y + state.padRadius + 20);
+    ctx.fillText('DRIVER PAD', state.driverCenter.x, state.driverCenter.y + state.padRadius + 24);
 
-    // Right Obsidian Slate
+    // Right Obsidian Slate (Glowing Cyan + Purple Highlights)
     ctx.beginPath();
     ctx.arc(state.slateCenter.x, state.slateCenter.y, state.slateRadius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(12, 15, 24, 0.92)';
+    ctx.fillStyle = 'rgba(9, 13, 26, 0.92)';
     ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+    ctx.shadowColor = 'rgba(34, 211, 238, 0.4)';
+    ctx.shadowBlur = 18;
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.fillText('OBSIDIAN SLATE', state.slateCenter.x, state.slateCenter.y + state.slateRadius + 20);
+    ctx.beginPath();
+    ctx.arc(state.slateCenter.x, state.slateCenter.y, state.slateRadius + 8, 0, Math.PI * 2);
+    ctx.setLineDash([10, 14]);
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.85)';
+    ctx.fillText('OBSIDIAN SLATE', state.slateCenter.x, state.slateCenter.y + state.slateRadius + 24);
     ctx.restore();
   }
 
@@ -850,21 +886,21 @@
     drawPin(elbowDriver, 5, '#cbd5e1');
     drawPin(elbowScribe, 5, '#cbd5e1');
 
-    // Driver Stylus (Gold)
+    // Driver Stylus (Orange Lava)
     ctx.beginPath();
     ctx.arc(driverAbs.x, driverAbs.y, 9, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b';
-    ctx.shadowColor = '#f59e0b';
-    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ff5a1f';
+    ctx.shadowColor = '#ff5a1f';
+    ctx.shadowBlur = 16;
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Scribe Nib (Cyan)
+    // Scribe Nib (Glowing Cyan)
     ctx.beginPath();
     ctx.arc(scribeAbs.x, scribeAbs.y, 6, 0, Math.PI * 2);
-    ctx.fillStyle = '#38bdf8';
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#22d3ee';
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 16;
     ctx.fill();
     ctx.restore();
   }

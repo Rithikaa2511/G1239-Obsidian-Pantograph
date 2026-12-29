@@ -54,10 +54,37 @@
   const btnCloseHelp = document.getElementById('btn-close-help');
   const btnStartPlaying = document.getElementById('btn-start-playing');
 
+  const dashboardScreen = document.getElementById('dashboard-screen');
+  const dashPlay = document.getElementById('dash-play');
+  const dashLevels = document.getElementById('dash-levels');
+  const dashControls = document.getElementById('dash-controls');
+  const dashRules = document.getElementById('dash-rules');
+  const dashSound = document.getElementById('dash-sound');
+  const dashAchievements = document.getElementById('dash-achievements');
+  const dashExit = document.getElementById('dash-exit');
+  const btnMenu = document.getElementById('btn-menu');
+
+  const modalControls = document.getElementById('modal-controls');
+  const btnCloseControls = document.getElementById('btn-close-controls');
+  const btnOkControls = document.getElementById('btn-ok-controls');
+
+  const modalSound = document.getElementById('modal-sound');
+  const btnCloseSound = document.getElementById('btn-close-sound');
+  const btnOkSound = document.getElementById('btn-ok-sound');
+  const btnTestSound = document.getElementById('btn-test-sound');
+  const settingMute = document.getElementById('setting-mute');
+  const settingVolume = document.getElementById('setting-volume');
+  const settingVolumeVal = document.getElementById('setting-volume-val');
+
+  const modalAchievements = document.getElementById('modal-achievements');
+  const btnCloseAchievements = document.getElementById('btn-close-achievements');
+  const achievementsList = document.getElementById('achievements-list');
+
   // --- Audio Synthesizer (Web Audio API) ---
   class SoundEngine {
     constructor() {
       this.enabled = true;
+      this.volume = 1.0;
       this.ctx = null;
       this.lastTick = 0;
     }
@@ -81,7 +108,7 @@
       const gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.setValueAtTime(gainVal * this.volume, now);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -683,6 +710,78 @@
   btnHelp.addEventListener('click', () => modalHelp.classList.remove('hidden'));
   btnCloseHelp.addEventListener('click', () => modalHelp.classList.add('hidden'));
   btnStartPlaying.addEventListener('click', () => modalHelp.classList.add('hidden'));
+
+  // Dashboard & New Modals
+  dashPlay.addEventListener('click', () => {
+    dashboardScreen.classList.add('hidden');
+    sound.init();
+  });
+
+  btnMenu.addEventListener('click', () => {
+    dashboardScreen.classList.remove('hidden');
+  });
+
+  dashLevels.addEventListener('click', () => {
+    btnLevels.click();
+  });
+
+  dashControls.addEventListener('click', () => {
+    modalControls.classList.remove('hidden');
+  });
+  btnCloseControls.addEventListener('click', () => modalControls.classList.add('hidden'));
+  btnOkControls.addEventListener('click', () => modalControls.classList.add('hidden'));
+
+  dashRules.addEventListener('click', () => {
+    modalHelp.classList.remove('hidden');
+  });
+
+  dashSound.addEventListener('click', () => {
+    settingMute.checked = sound.enabled;
+    settingVolume.value = Math.round(sound.volume * 100);
+    settingVolumeVal.textContent = `${settingVolume.value}%`;
+    modalSound.classList.remove('hidden');
+  });
+
+  settingMute.addEventListener('change', (e) => {
+    sound.enabled = e.target.checked;
+    btnSound.textContent = sound.enabled ? '🔊' : '🔇';
+  });
+
+  settingVolume.addEventListener('input', (e) => {
+    sound.volume = parseInt(e.target.value, 10) / 100;
+    settingVolumeVal.textContent = `${e.target.value}%`;
+  });
+
+  btnTestSound.addEventListener('click', () => sound.playComplete());
+  btnCloseSound.addEventListener('click', () => modalSound.classList.add('hidden'));
+  btnOkSound.addEventListener('click', () => modalSound.classList.add('hidden'));
+
+  dashAchievements.addEventListener('click', () => {
+    const totalStars = Object.values(saveData.stars).reduce((a, b) => a + b, 0);
+    const completedCount = Object.keys(saveData.stars).length;
+    const achievements = [
+      { title: 'First Spark', desc: 'Complete your first blueprint.', unlocked: completedCount >= 1 },
+      { title: 'Precision Master', desc: 'Earn 3 stars on any blueprint.', unlocked: Object.values(saveData.stars).some((s) => s === 3) },
+      { title: 'Sacred Architect', desc: 'Collect 12 total stars.', unlocked: totalStars >= 12 },
+      { title: 'Grand Pantheon', desc: 'Complete all 8 campaign blueprints.', unlocked: completedCount >= LEVELS.length },
+    ];
+    achievementsList.innerHTML = achievements
+      .map((a) => `
+        <div class="achievement-item ${a.unlocked ? 'unlocked' : ''}">
+          <div class="achievement-title">${a.unlocked ? '★ ' : '☆ '}${a.title}</div>
+          <div class="achievement-desc">${a.desc}</div>
+        </div>
+      `)
+      .join('');
+    modalAchievements.classList.remove('hidden');
+  });
+  btnCloseAchievements.addEventListener('click', () => modalAchievements.classList.add('hidden'));
+
+  dashExit.addEventListener('click', () => {
+    window.close();
+    // Fallback if browser blocks window.close()
+    document.querySelector('.dashboard-subtitle').textContent = 'SESSION PAUSED — CLICK PLAY GAME TO RESUME';
+  });
 
   // --- Rendering ---
   function drawGrid() {

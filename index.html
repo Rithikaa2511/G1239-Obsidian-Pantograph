@@ -8,6 +8,41 @@
 </head>
 <body>
   <div id="app">
+    <!-- Full-Screen Neon Dashboard -->
+    <div id="dashboard-screen" class="dashboard-screen">
+      <div class="dashboard-card">
+        <div class="dashboard-header">
+          <div class="brand-icon dashboard-logo" aria-hidden="true">◈</div>
+          <h1 class="dashboard-title">OBSIDIAN PANTOGRAPH</h1>
+          <p class="dashboard-subtitle">KINEMATIC PRECISION &amp; SACRED GEOMETRY</p>
+        </div>
+
+        <div class="dashboard-menu">
+          <button id="dash-play" class="btn btn-primary dash-btn dash-btn-hero">
+            ▶ Play Game
+          </button>
+          <button id="dash-levels" class="btn dash-btn">
+            ◈ Level Selection
+          </button>
+          <button id="dash-controls" class="btn dash-btn">
+            ⌘ Controls
+          </button>
+          <button id="dash-rules" class="btn dash-btn">
+            ✦ Rules
+          </button>
+          <button id="dash-sound" class="btn dash-btn">
+            🔊 Sound Settings
+          </button>
+          <button id="dash-achievements" class="btn dash-btn">
+            ★ Achievements
+          </button>
+          <button id="dash-exit" class="btn dash-btn dash-btn-exit">
+            ✕ Exit
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Top HUD -->
     <header class="hud-bar">
       <div class="brand">
@@ -57,6 +92,9 @@
         </button>
         <button id="btn-help" class="btn btn-icon" title="How to Play" aria-label="How to Play">
           ?
+        </button>
+        <button id="btn-menu" class="btn btn-secondary" title="Main Dashboard">
+          Menu
         </button>
       </div>
     </header>
@@ -205,6 +243,59 @@
         <div class="modal-actions">
           <button id="btn-start-playing" class="btn btn-primary">Got It</button>
         </div>
+      </div>
+    </div>
+    <!-- Controls Modal -->
+    <div id="modal-controls" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Controls</h2>
+          <button id="btn-close-controls" class="btn btn-icon">✕</button>
+        </div>
+        <div class="help-body">
+          <p><strong>Mouse / Touch:</strong> Click and drag on the left <em>Driver Pad</em> to steer the golden Driver Stylus.</p>
+          <p><strong>Keyboard Movement:</strong> Use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or <kbd>Arrow Keys</kbd> to move smoothly.</p>
+          <p><strong>Precision Mode:</strong> Hold <kbd>Shift</kbd> (or toggle in the panel) to slow movement for sharp corners.</p>
+          <p><strong>Slate Actions:</strong> Undo strokes, clear the slate, or restart the current blueprint anytime.</p>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-ok-controls" class="btn btn-primary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sound Settings Modal -->
+    <div id="modal-sound" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Sound Settings</h2>
+          <button id="btn-close-sound" class="btn btn-icon">✕</button>
+        </div>
+        <div class="help-body">
+          <div class="control-group toggle-row">
+            <label for="setting-mute">Master Audio Enabled</label>
+            <input type="checkbox" id="setting-mute" checked />
+          </div>
+          <div class="control-group">
+            <label for="setting-volume">Synth Volume: <span id="setting-volume-val">100%</span></label>
+            <input type="range" id="setting-volume" min="0" max="100" value="100" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-test-sound" class="btn btn-secondary">Test Chime</button>
+          <button id="btn-ok-sound" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Achievements Modal -->
+    <div id="modal-achievements" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>Achievements</h2>
+          <button id="btn-close-achievements" class="btn btn-icon">✕</button>
+        </div>
+        <div id="achievements-list" class="achievements-list"></div>
       </div>
     </div>
   </div>
